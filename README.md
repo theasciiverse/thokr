@@ -108,14 +108,18 @@ The following languages are available by default:
 ## Logging
 
 Upon completion of a test, a row outlining your results is appended to the
-`log.csv` file found in the following platform-specific folders. This way you
-can easily track your progress over time.
+`log.csv` file in thokr's state folder. This way you can easily track your
+progress over time.
 
-| platform | value                                             |                                         example |
-| :------- | ------------------------------------------------- | ----------------------------------------------: |
-| Linux    | `$XDG_CONFIG_HOME/thokr` or `$HOME/.config/thokr` |                       /home/colby/.config/thokr |
-| macOS    | `$HOME/Library/Application Support/thokr`         | /Users/colby/Library/Application Support/thokr  |
-| Windows  | `{FOLDERID_RoamingAppData}\thokr\config`          |     C:\Users\colby\AppData\Roaming\thokr\config |
+| platform | value                                                       |
+| :------- | ----------------------------------------------------------- |
+| Linux    | `$XDG_STATE_HOME/thokr` or `$HOME/.local/state/thokr`       |
+| macOS    | `$XDG_STATE_HOME/thokr` or `$HOME/Library/Application Support/thokr` |
+| Windows  | `%XDG_STATE_HOME%\thokr` or `%LOCALAPPDATA%\thokr`          |
+
+A `log.csv` already in the config folder, where earlier versions wrote it
+(`$HOME/.config/thokr` on Linux, `{FOLDERID_RoamingAppData}\thokr\config` on
+Windows), stays in use.
 
 ## Roadmap
 

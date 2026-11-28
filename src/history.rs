@@ -1,11 +1,13 @@
 //! The results history: one CSV row per finished test, appended to `log.csv`
-//! in the platform's config folder. People keep these files across versions,
+//! in the state folder (an existing log in the config folder, where older
+//! versions kept it, stays in use). People keep these files across versions,
 //! so the columns and their formats must not change.
 
 use crate::thok::Thok;
 use chrono::{Local, NaiveDateTime};
-use directories::ProjectDirs;
+use directories::{BaseDirs, ProjectDirs};
 use std::{
+    env,
     fs::{self, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -14,8 +16,32 @@ use std::{
 const HEADER: &str = "date,num_words,num_secs,elapsed_secs,wpm,accuracy,std_dev";
 
 /// Where the log lives; `None` when the system has no home directory.
+///
+/// A log is a record of play, not a setting, so it goes in the state folder:
+/// `$XDG_STATE_HOME/thokr`, else `~/.local/state/thokr` (Application
+/// Support/thokr on macOS, `%LOCALAPPDATA%\thokr` on Windows). A player whose
+/// log is already in the config folder keeps adding to it there.
 pub fn path() -> Option<PathBuf> {
-    ProjectDirs::from("", "", "thokr").map(|dirs| dirs.config_dir().join("log.csv"))
+    let old = ProjectDirs::from("", "", "thokr").map(|dirs| dirs.config_dir().join("log.csv"));
+    if let Some(old) = old.filter(|old| old.exists()) {
+        return Some(old);
+    }
+    state_dir().map(|dir| dir.join("log.csv"))
+}
+
+fn state_dir() -> Option<PathBuf> {
+    let xdg = env::var_os("XDG_STATE_HOME").map(PathBuf::from);
+    if let Some(xdg) = xdg.filter(|dir| dir.is_absolute()) {
+        return Some(xdg.join("thokr"));
+    }
+    let base = BaseDirs::new()?;
+    if cfg!(target_os = "macos") {
+        Some(base.data_dir().join("thokr"))
+    } else if cfg!(windows) {
+        Some(base.data_local_dir().join("thokr"))
+    } else {
+        Some(base.home_dir().join(".local").join("state").join("thokr"))
+    }
 }
 
 /// Appends the results of a finished test to the log.
