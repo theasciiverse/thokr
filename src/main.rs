@@ -67,6 +67,8 @@ struct App {
     thok: Thok,
     /// The first failure to write the history log, reported on exit.
     save_error: Option<io::Error>,
+    /// When the state was last written to the session log.
+    last_snapshot: Instant,
 }
 
 impl App {
@@ -76,6 +78,7 @@ impl App {
             thok: Self::new_thok(&cli, prompt, word_count),
             cli,
             save_error: None,
+            last_snapshot: Instant::now(),
         }
     }
 
@@ -113,12 +116,14 @@ impl App {
 
     /// Starts over with the same prompt.
     fn restart(&mut self) {
+        log::info!("restart with the same prompt");
         let prompt = mem::take(&mut self.thok.prompt);
         self.thok = Self::new_thok(&self.cli, prompt, self.thok.number_of_words);
     }
 
     /// Starts over with a new prompt.
     fn new_test(&mut self) {
+        log::info!("new test");
         let (prompt, word_count) = Self::generate_prompt(&self.cli);
         self.thok = Self::new_thok(&self.cli, prompt, word_count);
     }
@@ -130,6 +135,7 @@ impl App {
     }
 
     fn on_key(&mut self, key: KeyEvent) -> ControlFlow<()> {
+        log::debug!("key {:?} {:?}", key.code, key.modifiers);
         let finished = self.thok.has_finished();
         match key.code {
             KeyCode::Esc => return ControlFlow::Break(()),
@@ -154,6 +160,29 @@ impl App {
         ControlFlow::Continue(())
     }
 
+    /// Writes the state to the session log about twice a second.
+    fn snapshot(&mut self) {
+        if self.last_snapshot.elapsed() < SNAPSHOT_EVERY {
+            return;
+        }
+        self.last_snapshot = Instant::now();
+        let thok = &self.thok;
+        let state = if thok.has_finished() {
+            "finished"
+        } else if thok.started_at.is_some() {
+            "running"
+        } else {
+            "waiting"
+        };
+        log::debug!(
+            "state {state}: typed {}/{} chars, {:.1} s left, wpm {}",
+            thok.input.len(),
+            thok.prompt_chars.len(),
+            thok.seconds_remaining.unwrap_or(0.0),
+            thok.wpm
+        );
+    }
+
     fn on_tick(&mut self) {
         if self.thok.on_tick(Instant::now()) {
             self.save_results();
@@ -164,16 +193,32 @@ impl App {
     fn save_results(&mut self) {
         self.thok.calc_results();
         if self.thok.died() {
+            log::info!("died after {} characters", self.thok.input.len());
             return;
         }
+        log::info!(
+            "finished: {} wpm, {}% accuracy, {:.2} s",
+            self.thok.wpm,
+            self.thok.accuracy,
+            self.thok.elapsed_secs
+        );
         if let Err(error) = history::append(&self.thok) {
+            log::warn!("could not save results: {error}");
             self.save_error.get_or_insert(error);
         }
     }
 }
 
+/// How often the session log records the state.
+const SNAPSHOT_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
 fn main() -> io::Result<()> {
     let cli = Cli::parse();
+    // Session log, off unless RUST_LOG is set: RUST_LOG=debug thokr 2>thokr.log
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("off"))
+        .format_timestamp_millis()
+        .init();
+    log::info!("thokr {} starting: {:?}", env!("CARGO_PKG_VERSION"), cli);
 
     if !stdin().is_tty() {
         let mut cmd = Cli::command();
@@ -239,17 +284,34 @@ fn run_in_terminal(app: &mut App) -> io::Result<()> {
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
+    // with the session log on, wake now and then to write the state
+    let logging = log::log_enabled!(log::Level::Debug);
     loop {
         terminal.draw(|frame| app.draw(frame))?;
+        if logging {
+            app.snapshot();
+        }
 
-        match next_input(app.thok.next_tick(Instant::now()))? {
+        let now = Instant::now();
+        let wake = app.thok.next_tick(now);
+        let idle_wake = logging.then(|| now + SNAPSHOT_EVERY);
+        let tick_at = match (wake, idle_wake) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        match next_input(tick_at)? {
             Input::Key(key) => {
                 if app.on_key(key).is_break() {
                     return Ok(());
                 }
             }
-            Input::Tick => app.on_tick(),
-            Input::Resize => {}
+            Input::Tick => {
+                // only the test's own ticks reach it, not the log's wake-ups
+                if wake.is_some_and(|wake| Instant::now() >= wake) {
+                    app.on_tick();
+                }
+            }
+            Input::Resize => log::debug!("resize"),
         }
     }
 }
