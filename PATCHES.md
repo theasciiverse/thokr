@@ -3,9 +3,7 @@
 This is the Asciiverse packaging of [thokr](https://github.com/jrnxf/thokr)
 by Colby Thomas (jrnxf) and contributors (MIT, `LICENSE.md`), a typing test
 for the terminal in Rust and Ratatui. Upstream is the `upstream` remote;
-this build is upstream's `main` at `62cdd03` (2026-11-02), whose code is
-release 0.7.0 (the two commits after it touch only the README and
-Dependabot). The `asciiverse` branch carries the changes below.
+this build is upstream's release 0.7.1 (`adb3758`, 2026-12-17). The `asciiverse` branch carries the changes below.
 
 ## Code
 

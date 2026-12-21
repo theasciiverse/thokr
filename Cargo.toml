@@ -1,7 +1,7 @@
 [package]
 name = "thokr"
 description = "sleek typing tui with visualized results and historical logging"
-version = "0.7.0"
+version = "0.7.1"
 readme = "README.md"
 repository = "https://github.com/jrnxf/thokr.git"
 homepage = "https://github.com/jrnxf/thokr"
@@ -13,13 +13,13 @@ exclude = [".github", "*.log", "plans", "assets", "web"]
 keywords = ["tui", "terminal", "typing"]
 
 [dependencies]
-cgisf_lib = "0.1.3"
+cgisf_lib = "0.2.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 directories = "6.0"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
 log = "0.4"
-rand = "0.8.5"
+rand = "0.10.4"
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm", "layout-cache"] }
 
 [dev-dependencies]
